@@ -1,0 +1,14 @@
+name = "picture-diary2"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+# /api/* 는 Worker가 먼저 받고, 나머지는 정적 파일을 그대로 서빙
+run_worker_first = ["/api/*"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "picture-diary-db2"
+# database_id 는 비워둠: 배포 시 Cloudflare가 DB를 만들고 id를 채움

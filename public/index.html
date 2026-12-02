@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>그림일기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Gamja+Flower&family=Noto+Sans+KR:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{--paper:#f6f0e2;--box:#fbf7ec;--ink:#34425a;--label:#7a7366;--frame:#8c8474;--rule:#d9cfba}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:"Gamja Flower","Apple SD Gothic Neo",sans-serif;font-size:22px}
+.wrap{max-width:560px;margin:0 auto;padding:16px 14px 60px}
+.lb{font-family:"Noto Sans KR",sans-serif;font-size:14px;color:var(--label)}
+button{font-family:"Noto Sans KR",sans-serif;font-size:15px;border:2px solid var(--frame);background:var(--box);color:var(--ink);padding:8px 14px;border-radius:6px}
+button:disabled{opacity:.5}
+input,textarea{font-family:inherit;font-size:22px;color:var(--ink);background:var(--box);border:2px solid var(--frame);border-radius:6px;padding:8px;width:100%}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tabs button.on{background:var(--ink);color:var(--box)}
+.hidden{display:none}
+.bubble{border:2px solid var(--frame);background:var(--box);border-radius:10px;padding:8px 12px;margin:8px 0;max-width:88%;white-space:pre-wrap}
+.bubble.me{margin-left:auto;background:#eadfc7}
+.row{display:flex;gap:8px;margin-top:10px}
+.err{color:#a4473a;font-family:"Noto Sans KR",sans-serif;font-size:14px;min-height:20px;margin-top:6px}
+.page{background:var(--box);border:2px solid var(--frame);padding:12px;margin-bottom:22px}
+.head{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;margin-bottom:8px}
+.field{border-bottom:1.5px solid var(--frame);font-size:24px;min-width:48px;padding:0 4px}
+.draw{max-width:340px;aspect-ratio:1/1;border:2px solid var(--frame);margin:8px auto;background:#fff;display:flex;align-items:center;justify-content:center}
+.draw img{width:100%;height:100%;object-fit:contain}
+.title{margin:8px 0}
+.text{border:2px solid var(--frame);min-height:200px;padding:0 8px;font-size:24px;line-height:40px;white-space:pre-wrap;
+ background-image:repeating-linear-gradient(to bottom,transparent 0,transparent 39px,var(--rule) 39px,var(--rule) 40px)}
+.foot{font-family:"Noto Sans KR",sans-serif;font-size:12px;color:var(--label);margin-top:30px;text-align:center}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<section id="login" class="hidden">
+  <h2 style="margin-top:0">그림일기</h2>
+  <p class="lb">이름</p><input id="ln" autocomplete="username">
+  <p class="lb">PIN</p><input id="lp" type="password" inputmode="numeric" autocomplete="current-password">
+  <div class="row"><button id="lb">들어가기</button></div>
+  <div class="err" id="le"></div>
+</section>
+
+<section id="app" class="hidden">
+  <div class="tabs">
+    <button id="t1" class="on">쓰기</button>
+    <button id="t2">일기장</button>
+  </div>
+
+  <div id="v1">
+    <p class="lb">날짜 <input id="dt" type="date" style="width:auto;font-size:16px;padding:4px"></p>
+    <div id="log"></div>
+    <div id="inbox" class="row">
+      <textarea id="tx" rows="2" maxlength="1000" placeholder="여기에 써줘"></textarea>
+      <button id="send">보내기</button>
+    </div>
+    <div class="err" id="ce"></div>
+  </div>
+
+  <div id="v2" class="hidden"></div>
+</div>
+
+<div class="foot">날씨 데이터: Open-Meteo.com (CC BY 4.0)</div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const GREETING = "오늘 뭐 했어?";
+let msgs = [];       // 서버로 보내는 대화 (고정 인사말 제외)
+let busy = false;
+let myName = "";
+
+async function api(path, opt) {
+  const r = await fetch(path, Object.assign({ headers: { "content-type": "application/json" } }, opt));
+  let data = {};
+  try { data = await r.json(); } catch (_) {}
+  if (r.status === 401 && path !== "/api/login") { show("login"); throw new Error("로그인 필요"); }
+  if (!r.ok) throw new Error(data.error || "오류 " + r.status);
+  return data;
+}
+
+function show(which) {
+  $("login").classList.toggle("hidden", which !== "login");
+  $("app").classList.toggle("hidden", which !== "app");
+}
+
+function bubble(text, me) {
+  const d = document.createElement("div");
+  d.className = "bubble" + (me ? " me" : "");
+  d.textContent = text;
+  $("log").appendChild(d);
+  d.scrollIntoView({ block: "end" });
+}
+
+function resetChat() {
+  msgs = [];
+  $("log").textContent = "";
+  $("inbox").classList.remove("hidden");
+  bubble(GREETING, false);
+}
+
+async function boot() {
+  try {
+    const me = await api("/api/me");
+    myName = me.name;
+    const dt = $("dt");
+    dt.value = me.today;
+    dt.max = me.today;
+    dt.min = new Date(Date.parse(me.today) - 30 * 86400000).toISOString().slice(0, 10);
+    show("app");
+    resetChat();
+  } catch (_) { show("login"); }
+}
+
+$("lb").onclick = async () => {
+  $("le").textContent = "";
+  try {
+    await api("/api/login", { method: "POST", body: JSON.stringify({ name: $("ln").value, pin: $("lp").value }) });
+    $("lp").value = "";
+    boot();
+  } catch (e) { $("le").textContent = e.message; }
+};
+
+$("send").onclick = async () => {
+  const text = $("tx").value.trim();
+  if (!text || busy) return;
+  busy = true; $("send").disabled = true; $("ce").textContent = "";
+  $("tx").value = "";
+  bubble(text, true);
+  msgs.push({ role: "user", content: text });
+  try {
+    const r = await api("/api/chat", { method: "POST", body: JSON.stringify({ date: $("dt").value, messages: msgs }) });
+    if (r.done) {
+      $("inbox").classList.add("hidden");
+      bubble("좋아, 일기 쓰고 그림 그릴게. 1분쯤 걸려.", false);
+      const f = await api("/api/finish", { method: "POST", body: JSON.stringify({ date: $("dt").value, messages: msgs }) });
+      bubble(f.imageFailed ? "글은 저장했는데 그림은 실패했어. (" + (f.imageError || "원인 불명") + ") 일기장 탭에서 다시 그릴 수 있어." : "다 됐어. 일기장 탭에서 봐.", false);
+      msgs = [];
+    } else {
+      msgs.push({ role: "assistant", content: r.reply });
+      bubble(r.reply, false);
+    }
+  } catch (e) {
+    $("ce").textContent = e.message;
+    if (!msgs.length || msgs[msgs.length - 1].role === "user") { /* 같은 답을 다시 보내려면 다시 입력 */ msgs.pop(); }
+    $("inbox").classList.remove("hidden");
+  } finally { busy = false; $("send").disabled = false; }
+};
+
+function tab(n) {
+  $("v1").classList.toggle("hidden", n !== 1);
+  $("v2").classList.toggle("hidden", n !== 2);
+  $("t1").classList.toggle("on", n === 1);
+  $("t2").classList.toggle("on", n === 2);
+  if (n === 2) loadFeed();
+  if (n === 1 && !msgs.length && !$("log").children.length) resetChat();
+}
+$("t1").onclick = () => tab(1);
+$("t2").onclick = () => tab(2);
+
+function mk(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+
+async function loadFeed() {
+  const box = $("v2");
+  box.textContent = "";
+  try {
+    const { entries } = await api("/api/entries");
+    if (!entries.length) { box.appendChild(mk("p", "lb", "아직 일기가 없어")); return; }
+    const dow = ["일","월","화","수","목","금","토"];
+    for (const e of entries) {
+      const [y, m, d] = e.date.split("-").map(Number);
+      const w = dow[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+      const pg = mk("div", "page");
+      const head = mk("div", "head");
+      for (const [lab, val] of [["", y + " / " + m + " / " + d + " / " + w], ["날씨", e.weather || " "], ["글쓴이", e.author]]) {
+        const s = mk("span");
+        if (lab) s.appendChild(mk("span", "lb", lab + " "));
+        s.appendChild(mk("span", "field", val));
+        head.appendChild(s);
+      }
+      pg.appendChild(head);
+      const dr = mk("div", "draw");
+      if (e.img_key) {
+        const im = document.createElement("img");
+        im.src = "/api/img/" + e.img_key;
+        im.alt = "";
+        dr.appendChild(im);
+      } else if (e.author === myName) {
+        const b = mk("button", "", "그림 다시 그리기");
+        b.onclick = async () => {
+          b.disabled = true; b.textContent = "그리는 중... (1분쯤)";
+          try { await api("/api/retry-image", { method: "POST", body: JSON.stringify({ date: e.date }) }); loadFeed(); }
+          catch (err) { b.disabled = false; b.textContent = "실패: " + err.message + " (다시 누르기)"; }
+        };
+        dr.appendChild(b);
+      }
+      pg.appendChild(dr);
+      const t = mk("div", "title");
+      t.appendChild(mk("span", "lb", "제목 "));
+      t.appendChild(mk("span", "field", e.title));
+      pg.appendChild(t);
+      pg.appendChild(mk("div", "text", e.body));
+      if (e.author === myName) {
+        const del = mk("button", "", "삭제");
+        del.style.marginTop = "10px";
+        del.onclick = async () => {
+          if (!confirm(e.date + " 일기를 삭제할까? 되돌릴 수 없어.")) return;
+          del.disabled = true;
+          try { await api("/api/delete-entry", { method: "POST", body: JSON.stringify({ id: e.id }) }); loadFeed(); }
+          catch (err) { del.disabled = false; del.textContent = "실패: " + err.message; }
+        };
+        pg.appendChild(del);
+      }
+      box.appendChild(pg);
+    }
+  } catch (e) { box.appendChild(mk("p", "err", e.message)); }
+}
+
+boot();
+</script>
+</body>
+</html>

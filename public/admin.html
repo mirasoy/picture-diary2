@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>계정 관리</title>
+<style>
+body{margin:0;background:#f6f0e2;color:#34425a;font-family:"Noto Sans KR","Apple SD Gothic Neo",sans-serif;font-size:16px}
+.wrap{max-width:480px;margin:0 auto;padding:16px}
+label{display:block;margin-top:14px;font-size:14px;color:#7a7366}
+input{width:100%;box-sizing:border-box;font-size:18px;padding:10px;border:2px solid #8c8474;border-radius:6px;background:#fbf7ec;color:#34425a}
+button{margin-top:18px;font-size:16px;padding:10px 18px;border:2px solid #8c8474;border-radius:6px;background:#34425a;color:#fbf7ec}
+#msg{margin-top:14px;min-height:22px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h2>계정 만들기 / 수정</h2>
+  <p>같은 이름으로 다시 저장하면 PIN과 캐릭터 설명이 바뀌고 잠금이 풀려.</p>
+  <label>관리자 암호 (배포할 때 정한 ADMIN_KEY)</label><input id="k" type="password" autocomplete="off">
+  <label>이름</label><input id="n" autocomplete="off">
+  <label>PIN (숫자 4~6자리)</label><input id="p" inputmode="numeric" autocomplete="off">
+  <label>그림에 나올 본인 캐릭터 (예: 뱅헤어에 긴 머리의 여자)</label><input id="c" autocomplete="off">
+  <button id="go">저장</button>
+  <div id="msg"></div>
+</div>
+<script>
+document.getElementById("go").onclick = async () => {
+  const msg = document.getElementById("msg");
+  msg.textContent = "";
+  try {
+    const r = await fetch("/api/admin/user", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-admin-key": document.getElementById("k").value },
+      body: JSON.stringify({ name: document.getElementById("n").value, pin: document.getElementById("p").value, character: document.getElementById("c").value })
+    });
+    const d = await r.json().catch(() => ({}));
+    msg.textContent = r.ok ? "저장됨" : (d.error || "오류 " + r.status);
+    if (r.ok) document.getElementById("p").value = "";
+  } catch (e) { msg.textContent = "네트워크 오류"; }
+};
+</script>
+</body>
+</html>

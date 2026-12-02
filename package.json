@@ -1,0 +1,17 @@
+{
+  "name": "picture-diary2",
+  "private": true,
+  "scripts": {
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  },
+  "cloudflare": {
+    "bindings": {
+      "ANTHROPIC_API_KEY": { "description": "Anthropic API 키 (console.anthropic.com 에서 발급)" },
+      "OPENAI_API_KEY": { "description": "OpenAI API 키 (그림 생성용)" },
+      "ADMIN_KEY": { "description": "친구 계정을 만들 때 쓰는 관리자 암호. 20자 이상 아무 문자열이나 직접 정해서 적고, 어딘가에 메모해둘 것" }
+    }
+  }
+}
